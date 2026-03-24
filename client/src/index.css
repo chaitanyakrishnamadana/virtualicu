@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme {
+  --color-teal-50: #eff7ff;
+  --color-teal-100: #dbeafe;
+  --color-teal-200: #bfdbfe;
+  --color-teal-300: #93c5fd;
+  --color-teal-400: #60a5fa;
+  --color-teal-500: #065cfb;
+  --color-teal-600: #004ecb;
+  --color-teal-700: #0040a6;
+  --color-teal-800: #003588;
+  --color-teal-900: #002c6f;
+  --color-teal-950: #001d4d;
+}
