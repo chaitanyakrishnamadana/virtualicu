@@ -55,23 +55,25 @@ const AuthPage = () => {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 relative overflow-hidden font-sans">
+        <div className="bg-[#f6f8fb] min-h-screen flex items-center justify-center relative overflow-hidden font-sans p-4">
             {/* Background Decorative Elements */}
-            <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-teal-100 rounded-full blur-3xl opacity-50 animate-pulse" />
-            <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-blue-100 rounded-full blur-3xl opacity-50 animate-pulse delay-700" />
+            <div className="absolute top-[-10%] left-[-10%] w-[800px] h-[800px] bg-[#2563eb]/5 rounded-full blur-[150px] pointer-events-none" />
+            <div className="absolute bottom-[-10%] right-[-10%] w-[800px] h-[800px] bg-[#3be8ff]/10 rounded-full blur-[150px] pointer-events-none" />
 
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-5xl h-[600px] flex overflow-hidden relative z-10">
+            <div className="bg-white w-full max-w-5xl h-auto md:h-[650px] flex flex-col md:flex-row overflow-hidden relative z-10 rounded-[2.5rem] shadow-[0_20px_70px_rgba(0,0,0,0.08)] border border-slate-100">
 
                 {/* Left Side - Form Area */}
-                <div className={`w-full md:w-1/2 p-12 flex flex-col justify-center transition-all duration-700 ease-in-out order-2 md:order-1`}>
-                    <div className="mb-8 text-center">
-                        <div className="flex justify-center mb-4">
-                            <div className="bg-teal-500 p-3 rounded-xl text-white">
+                <div className="w-full md:w-1/2 p-8 md:p-16 flex flex-col justify-center bg-white">
+                    <div className="mb-10 text-center md:text-left">
+                        <div className="flex justify-center md:justify-start mb-6">
+                            <div className="bg-[#2563eb] p-3.5 rounded-2xl text-white shadow-lg shadow-blue-200">
                                 <HeartPulse size={32} />
                             </div>
                         </div>
-                        <h1 className="text-3xl font-bold text-slate-800 mb-2">Virtual ICU Visit</h1>
-                        <p className="text-slate-500">{isLogin ? "Welcome back, Doctor." : "Join our medical network."}</p>
+                        <h1 className="text-3xl font-bold text-slate-800 tracking-tight mb-2">
+                            Virtual <span className="text-[#2563eb]">ICU</span> Portal
+                        </h1>
+                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">{isLogin ? "System Authorization Required" : "Provision New Identity"}</p>
                     </div>
 
                     <AnimatePresence mode="wait" initial={false}>
@@ -84,123 +86,116 @@ const AuthPage = () => {
                             className="space-y-5"
                             onSubmit={handleSubmit}
                         >
-                            {error && <div className="text-red-500 text-sm text-center">{error}</div>}
+                            {error && <div className="text-red-500 text-[10px] font-bold uppercase tracking-widest text-center bg-red-50 border border-red-100 p-3 rounded-xl">{error}</div>}
                             {!isLogin && (
-                                <div className="relative">
-                                    <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400" size={20} />
+                                <div className="relative group">
+                                    <User className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400 group-focus-within:text-[#2563eb] transition-colors" size={20} />
                                     <input
                                         type="text"
                                         name="name"
                                         placeholder="Full Name"
                                         value={formData.name}
                                         onChange={handleInputChange}
-                                        className="w-full pl-10 pr-4 py-3 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-slate-50 hover:bg-white"
+                                        className="w-full pl-12 pr-4 py-4 border border-slate-100 rounded-2xl focus:outline-none focus:border-[#2563eb] focus:ring-4 focus:ring-blue-50 transition-all bg-slate-50 text-slate-700 font-medium text-sm"
                                     />
                                 </div>
                             )}
 
-                            <div className="relative">
-                                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400" size={20} />
+                            <div className="relative group">
+                                <Mail className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400 group-focus-within:text-[#2563eb] transition-colors" size={20} />
                                 <input
                                     type="email"
                                     name="email"
-                                    placeholder="Email Address"
+                                    placeholder="Medical ID / Email"
                                     value={formData.email}
                                     onChange={handleInputChange}
-                                    className="w-full pl-10 pr-4 py-3 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-slate-50 hover:bg-white"
+                                    className="w-full pl-12 pr-4 py-4 border border-slate-100 rounded-2xl focus:outline-none focus:border-[#2563eb] focus:ring-4 focus:ring-blue-50 transition-all bg-slate-50 text-slate-700 font-medium text-sm"
                                 />
                             </div>
 
-                            <div className="relative">
-                                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400" size={20} />
+                            <div className="relative group">
+                                <Lock className="absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400 group-focus-within:text-[#2563eb] transition-colors" size={20} />
                                 <input
                                     type={showPassword ? "text" : "password"}
                                     name="password"
-                                    placeholder="Password"
+                                    placeholder="Secure Passkey"
                                     value={formData.password}
                                     onChange={handleInputChange}
-                                    className="w-full pl-10 pr-12 py-3 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all bg-slate-50 hover:bg-white"
+                                    className="w-full pl-12 pr-12 py-4 border border-slate-100 rounded-2xl focus:outline-none focus:border-[#2563eb] focus:ring-4 focus:ring-blue-50 transition-all bg-slate-50 text-slate-700 font-medium text-sm"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-teal-600 focus:outline-none"
+                                    className="absolute right-4 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-[#2563eb] focus:outline-none transition-colors"
                                 >
                                     {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                                 </button>
                             </div>
 
-                            <div className="flex items-center justify-between text-sm">
-                                {/* <label className="flex items-center text-slate-600 cursor-pointer">
-                                    <input type="checkbox" className="mr-2 rounded text-teal-500 focus:ring-teal-500" />
-                                    Remember me
-                                </label> */}
+                            <div className="flex items-center justify-between mt-2">
+                                <span />
                                 {isLogin && (
-                                    <a href="#" className="text-teal-600 hover:text-teal-700 font-medium">Forgot Password?</a>
+                                    <button type="button" className="text-[10px] font-bold uppercase tracking-widest text-[#2563eb] hover:text-blue-700 transition-colors">Forgot Passkey?</button>
                                 )}
                             </div>
 
-                            <button className="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5 flex items-center justify-center gap-2">
-                                {isLogin ? "Sign In" : "Create Account"}
-                                <ArrowRight size={18} />
+                            <button className="mt-4 w-full bg-[#2563eb] hover:bg-blue-700 active:scale-[0.98] text-white font-bold uppercase tracking-widest text-xs py-4 rounded-2xl shadow-lg shadow-blue-200 transition-all flex items-center justify-center gap-2 group">
+                                {isLogin ? "Initialize Session" : "Request Authorization"}
+                                <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
                             </button>
                         </motion.form>
                     </AnimatePresence>
 
-                    <div className="mt-8 text-center text-slate-600">
+                    <div className="mt-10 text-center text-slate-400 text-xs font-bold uppercase tracking-widest">
                         <p>
-                            {isLogin ? "Don't have an account? " : "Already have an account? "}
+                            {isLogin ? "Unregistered ID? " : "Already have access? "}
                             <button
                                 onClick={toggleMode}
-                                className="text-teal-600 font-semibold hover:underline focus:outline-none"
+                                className="text-[#2563eb] hover:underline transition-colors focus:outline-none ml-1 font-bold"
                             >
-                                {isLogin ? "Sign Up" : "Log In"}
+                                {isLogin ? "Deploy New Node" : "Authenticate"}
                             </button>
                         </p>
                     </div>
                 </div>
 
                 {/* Right Side - Decorative/Info Area */}
-                <div className="hidden md:flex w-1/2 bg-gradient-to-br from-slate-900 to-teal-900 p-12 text-white flex-col justify-center relative overflow-hidden order-1 md:order-2">
-                    <div className="absolute inset-0 bg-[#065cfb] opacity-20 mix-blend-overlay"></div>
+                <div className="hidden md:flex w-1/2 bg-gradient-to-br from-[#2563eb] to-[#3be8ff] p-16 text-white flex-col justify-center relative overflow-hidden">
+                    <div className="absolute inset-0 bg-white/5 backdrop-blur-[2px]"></div>
 
                     {/* Animated Background Shapes */}
-                    <div className="absolute top-[-20%] right-[-20%] w-[500px] h-[500px] bg-teal-500/20 rounded-full blur-[100px] animate-pulse"></div>
-                    <div className="absolute bottom-[-20%] left-[-20%] w-[500px] h-[500px] bg-blue-500/20 rounded-full blur-[100px] animate-pulse delay-1000"></div>
+                    <div className="absolute top-[-20%] right-[-20%] w-[500px] h-[500px] bg-white/10 rounded-full blur-[100px] animate-pulse"></div>
+                    <div className="absolute bottom-[-20%] left-[-20%] w-[500px] h-[500px] bg-white/5 rounded-full blur-[100px] animate-pulse delay-1000"></div>
 
                     <div className="relative z-10 flex flex-col items-center text-center">
                         <div className="mb-12 relative">
                             {/* Central Pulsing Hub */}
-                            <div className="w-32 h-32 bg-white/10 backdrop-blur-md rounded-full flex items-center justify-center border border-white/20 shadow-2xl relative z-10">
+                            <div className="w-40 h-40 bg-white/10 backdrop-blur-xl rounded-[2.5rem] flex items-center justify-center border border-white/20 shadow-2xl relative z-10">
                                 <motion.div
-                                    animate={{ scale: [1, 1.1, 1] }}
-                                    transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-                                    className="bg-gradient-to-tr from-teal-400 to-blue-500 p-6 rounded-full shadow-lg"
+                                    animate={{ scale: [1, 1.05, 1], rotate: [0, 5, -5, 0] }}
+                                    transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
+                                    className="bg-white p-6 rounded-3xl shadow-xl"
                                 >
-                                    <Activity size={48} className="text-white" />
+                                    <Activity size={56} className="text-[#2563eb]" />
                                 </motion.div>
                             </div>
 
                             {/* Orbiting Elements */}
                             <motion.div
                                 animate={{ rotate: 360 }}
-                                transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-                                className="absolute inset-0 -m-12 border border-white/10 rounded-full w-56 h-56"
+                                transition={{ duration: 30, repeat: Infinity, ease: "linear" }}
+                                className="absolute inset-0 -m-16 border border-white/20 rounded-full w-72 h-72 opacity-50"
                             >
-                                <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white/20 p-2 rounded-full backdrop-blur-md">
-                                    <HeartPulse size={20} className="text-teal-200" />
+                                <div className="absolute top-0 left-1/2 -m-4 bg-white/20 p-2.5 rounded-full backdrop-blur-md border border-white/30">
+                                    <HeartPulse size={24} className="text-white" />
                                 </div>
                             </motion.div>
 
                             <motion.div
                                 animate={{ rotate: -360 }}
-                                transition={{ duration: 25, repeat: Infinity, ease: "linear" }}
-                                className="absolute inset-0 -m-24 border border-white/5 rounded-full w-80 h-80"
-                            >
-                                <div className="absolute bottom-1/4 right-0 translate-x-1/2 bg-white/20 p-2 rounded-full backdrop-blur-md">
-                                    <Mail size={20} className="text-blue-200" />
-                                </div>
-                            </motion.div>
+                                transition={{ duration: 40, repeat: Infinity, ease: "linear" }}
+                                className="absolute inset-0 -m-32 border border-white/10 rounded-full w-[10rem] h-[10rem] opacity-30"
+                            />
                         </div>
 
                         <AnimatePresence mode="wait">
@@ -211,14 +206,31 @@ const AuthPage = () => {
                                 exit={{ opacity: 0, y: -20 }}
                                 transition={{ duration: 0.5 }}
                             >
-                                <h2 className="text-3xl font-bold mb-4 bg-clip-text text-transparent bg-gradient-to-r from-teal-200 to-white">
-                                    {isLogin ? "Next Gen Care" : "Join The Network"}
+                                <h2 className="text-4xl font-bold tracking-tight mb-6 text-white drop-shadow-md">
+                                    {isLogin ? "Global Clinical Intelligence" : "Secure Command Link"}
                                 </h2>
-                                <p className="text-slate-300 text-lg leading-relaxed max-w-sm mx-auto">
+                                <p className="text-blue-50 text-base font-medium max-w-sm mx-auto leading-relaxed opacity-90">
                                     {isLogin
-                                        ? "Where advanced telemetry meets human compassion. Log in to access your dashboard."
-                                        : "Empower your medical practice with real-time analytics and seamless virtual rounds."}
+                                        ? "Access real-time patient telemetry and AI-driven clinical predictions across the entire hospital network."
+                                        : "Join the elite network of healthcare providers using next-generation ICU monitoring technology."}
                                 </p>
+                                
+                                <div className="mt-12 flex items-center justify-center gap-8">
+                                    <div className="text-center">
+                                        <p className="text-2xl font-bold text-white tracking-tight">99.9%</p>
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-blue-100 opacity-70">Uptime</p>
+                                    </div>
+                                    <div className="w-px h-8 bg-white/20" />
+                                    <div className="text-center">
+                                        <p className="text-2xl font-bold text-white tracking-tight">256-bit</p>
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-blue-100 opacity-70">Encryption</p>
+                                    </div>
+                                    <div className="w-px h-8 bg-white/20" />
+                                    <div className="text-center">
+                                        <p className="text-2xl font-bold text-white tracking-tight">AI</p>
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-blue-100 opacity-70">Powered</p>
+                                    </div>
+                                </div>
                             </motion.div>
                         </AnimatePresence>
                     </div>

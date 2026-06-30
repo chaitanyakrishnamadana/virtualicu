@@ -1,31 +1,40 @@
-import Appointment from '../models/appointmentModel.js';
+import * as appointmentService from '../services/appointmentService.js';
+import socketService from '../services/socketService.js';
+import SOCKET_EVENTS from '../constants/socketEvents.js';
 
 // @desc    Request an appointment
 // @route   POST /api/appointments
-// @access  Private (Patient)
-const requestAppointment = async (req, res) => {
-    const { doctorId, patientId, date, time, title, notes, status } = req.body;
-
+// @access  Private (Patient/Doctor)
+export const requestAppointment = async (req, res) => {
     try {
-        let patient, doctor;
-
+        const { doctorId, patientId, date, time, title, notes } = req.body;
+        
+        let doctor, patient;
         if (req.user.role === 'Doctor') {
-            patient = patientId;
             doctor = req.user._id;
+            patient = patientId;
         } else {
-            patient = req.user._id;
             doctor = doctorId;
+            patient = req.user._id;
         }
 
-        const appointment = await Appointment.create({
-            patient,
+        const appointment = await appointmentService.createAppointment({
             doctor,
-            date: date || new Date(),
-            time: time || new Date().toLocaleTimeString(),
+            patient,
+            date,
+            time,
             title: title || 'Virtual Visit',
-            notes,
-            status: status || 'Pending'
+            notes
         });
+
+        // Notify doctor if patient requested
+        if (req.user.role === 'Patient') {
+            socketService.sendToUser(doctor.toString(), SOCKET_EVENTS.APPOINTMENT_NOTIFICATION, {
+                type: 'new_request',
+                appointmentId: appointment._id,
+                patientName: req.user.name
+            });
+        }
 
         res.status(201).json(appointment);
     } catch (error) {
@@ -33,54 +42,61 @@ const requestAppointment = async (req, res) => {
     }
 };
 
-// @desc    Get my appointments
-// @route   GET /api/appointments
-// @access  Private (Patient/Doctor)
-const getMyAppointments = async (req, res) => {
+// @desc    Get available slots for a doctor
+// @route   GET /api/appointments/slots
+// @access  Private
+export const getAvailableSlots = async (req, res) => {
     try {
-        let query;
-        if (req.user.role === 'Doctor') {
-            query = { doctor: req.user._id };
-        } else {
-            query = { patient: req.user._id };
+        const { doctorId, date } = req.query;
+        if (!doctorId || !date) {
+            return res.status(400).json({ message: 'doctorId and date are required' });
         }
+        const slots = await appointmentService.generateAvailableSlots(doctorId, date);
+        res.json(slots);
+    } catch (error) {
+        res.status(400).json({ message: error.message });
+    }
+};
 
-        // Populate details
-        const appointments = await Appointment.find(query)
-            .populate('patient', 'name email')
-            .populate('doctor', 'name email');
+// @desc    Confirm an appointment
+// @route   PUT /api/appointments/:id/confirm
+// @access  Private (Doctor)
+export const confirmAppointment = async (req, res) => {
+    try {
+        const appointmentId = req.params.id;
+        const appointment = await appointmentService.confirmAppointment(appointmentId, req.user._id);
+        
+        // Notify patient
+        socketService.sendToUser(appointment.patient.toString(), SOCKET_EVENTS.APPOINTMENT_NOTIFICATION, {
+            type: 'confirmed',
+            appointmentId: appointment._id,
+            doctorName: req.user.name
+        });
 
+        res.json(appointment);
+    } catch (error) {
+        res.status(400).json({ message: error.message });
+    }
+};
+
+export const getMyAppointments = async (req, res) => {
+    try {
+        const appointments = await appointmentService.getMyAppointments(req.user._id, req.user.role);
         res.json(appointments);
     } catch (error) {
-        res.status(400).json({ message: error.message });
+        res.status(500).json({ message: error.message });
     }
 };
 
-// @desc    Update appointment status
-// @route   PUT /api/appointments/:id
-// @access  Private (Doctor)
-const updateAppointmentStatus = async (req, res) => {
-    const { status } = req.body; // 'Approved', 'Completed', 'Cancelled'
-
+export const updateAppointmentStatus = async (req, res) => {
     try {
-        const appointment = await Appointment.findById(req.params.id);
-
-        if (!appointment) {
-            return res.status(404).json({ message: 'Appointment not found' });
-        }
-
-        // Check if user is the assigned doctor
-        if (appointment.doctor.toString() !== req.user._id.toString()) {
-            return res.status(403).json({ message: 'Not authorized' });
-        }
-
-        appointment.status = status;
-        const updatedAppointment = await appointment.save();
-
-        res.json(updatedAppointment);
+        const appointment = await appointmentService.updateAppointmentStatus(
+            req.params.id, 
+            req.body.status, 
+            req.user._id
+        );
+        res.json(appointment);
     } catch (error) {
         res.status(400).json({ message: error.message });
     }
 };
-
-export { requestAppointment, getMyAppointments, updateAppointmentStatus };

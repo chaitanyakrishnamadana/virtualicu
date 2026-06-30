@@ -42,6 +42,11 @@ const patientSchema = mongoose.Schema({
         ref: 'User',
         required: true
     },
+    // Explicit assignment relation requested by enterprise strict routing
+    assignedDoctorId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User'
+    },
     isActive: {
         type: Boolean,
         default: true

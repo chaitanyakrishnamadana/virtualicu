@@ -1,65 +1,106 @@
 import os from 'os';
-
 import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
-import { createServer } from 'https';
-import { Server } from 'socket.io';
+import { createServer as createHttpsServer } from 'https';
+import { createServer as createHttpServer } from 'http';
 import mongoose from 'mongoose';
 import fs from 'fs';
+import path from 'path';
+import helmet from 'helmet';
+import compression from 'compression';
+import morgan from 'morgan';
+
+// Models
 import Patient from './models/patientModel.js';
 import Vital from './models/vitalModel.js';
+
+// Services
+import socketService from './services/socketService.js';
+import { handleSignaling } from './services/webrtcService.js';
+import { analyzeVitalsTrend } from './services/aiRiskService.js';
+
+// Constants
+import SOCKET_EVENTS from './constants/socketEvents.js';
+import socketManager from './sockets/socketManager.js';
+import vitalsEngine from './services/vitalsEngine.js';
+// Utils
+import logger from './utils/logger.js';
 
 dotenv.config();
 
 const app = express();
-const options = {
-    key: fs.readFileSync('key.pem'),
-    cert: fs.readFileSync('cert.pem')
-};
-const httpServer = createServer(options, app);
 
-// Helper to find local IP
-const getLocalIp = () => {
+// Helper to find all local IPs for CORS
+const getAllLocalIps = () => {
+    const ips = ['localhost'];
     const interfaces = os.networkInterfaces();
     for (const name of Object.keys(interfaces)) {
         for (const iface of interfaces[name]) {
             if (iface.family === 'IPv4' && !iface.internal) {
-                return iface.address;
+                ips.push(iface.address);
             }
         }
     }
-    return 'localhost';
+    return ips;
 };
 
-const localIp = getLocalIp();
+const localIps = getAllLocalIps();
 const allowedOrigins = [
+    process.env.CLIENT_URL || "http://localhost:5173",
+    "http://localhost:5174",
     "https://localhost:5173",
     "https://localhost:5174",
-    `https://${localIp}:5173`,
-    `https://${localIp}:5174`
+    ...localIps.flatMap(ip => [
+        `http://${ip}:5173`,
+        `http://${ip}:5174`,
+        `https://${ip}:5173`,
+        `https://${ip}:5174`
+    ])
 ];
 
-console.log(`🔧 CORS Allowed Origins: ${allowedOrigins.join(', ')}`);
-console.log(`🔌 Attempting to bind to PORT: ${process.env.PORT || 5000}`);
+// Server Configuration
+let httpServer;
+const PORT = process.env.PORT || 5002;
 
-const io = new Server(httpServer, {
-    cors: {
-        origin: allowedOrigins,
-        methods: ["GET", "POST"]
+try {
+    if (fs.existsSync('key.pem') && fs.existsSync('cert.pem') && process.env.NODE_ENV !== 'production') {
+        const options = {
+            key: fs.readFileSync('key.pem'),
+            cert: fs.readFileSync('cert.pem')
+        };
+        httpServer = createHttpsServer(options, app);
+        logger.info('🔒 HTTPS Server configured');
+    } else {
+        httpServer = createHttpServer(app);
+        logger.info('🔓 HTTP Server configured (Production or No certs)');
     }
-});
+} catch (err) {
+    logger.error('❌ Server cert error, falling back to HTTP:', err.message);
+    httpServer = createHttpServer(app);
+}
+
+// Socket.io Initialization
+const io = socketService.init(httpServer, allowedOrigins);
+socketManager.init(io);
 
 // Middleware
-app.use(cors({
-    origin: allowedOrigins
-}));
+app.use(helmet());
+app.use(compression());
+app.use(cors({ origin: allowedOrigins }));
+// Body parser middleware
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(morgan('dev'));
+
+// Serve static uploads directory
+const __dirname = path.resolve();
+app.use('/uploads', express.static(path.join(__dirname, '/uploads')));
 
 // Database Connection
 mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/virtual_icu')
-    .then(() => console.log('✅ MongoDB Connected'))
-    .catch(err => console.error('❌ MongoDB Connection Error:', err));
+    .then(() => logger.info('✅ MongoDB Connected'))
+    .catch(err => logger.error('❌ MongoDB Connection Error:', err));
 
 // Routes
 import authRoutes from './routes/authRoutes.js';
@@ -68,6 +109,13 @@ import recordRoutes from './routes/recordRoutes.js';
 import vitalRoutes from './routes/vitalRoutes.js';
 import scheduleRoutes from './routes/scheduleRoutes.js';
 import appointmentRoutes from './routes/appointmentRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
+import chatRoutes from './routes/chatRoutes.js';
+import doctorRoutes from './routes/doctorRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
+import fileRoutes from './routes/fileRoutes.js';
+
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 import { apiLimiter, authLimiter } from './middleware/rateLimitMiddleware.js';
 
@@ -77,6 +125,12 @@ app.use('/api/records', recordRoutes);
 app.use('/api/vitals', vitalRoutes);
 app.use('/api/schedule', scheduleRoutes);
 app.use('/api/appointments', appointmentRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/ai', apiLimiter, aiRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/doctor', apiLimiter, doctorRoutes);
+app.use('/api/notifications', apiLimiter, notificationRoutes);
+app.use('/api/files', fileRoutes);
 
 app.get('/', (req, res) => {
     res.send('Virtual ICU API is running...');
@@ -86,89 +140,14 @@ app.get('/', (req, res) => {
 app.use(notFound);
 app.use(errorHandler);
 
-// Socket.io Connection
-io.on('connection', (socket) => {
-    console.log('User connected:', socket.id);
+// In-memory cache for vitals history (last 20 per patient)
+const vitalsHistoryMap = new Map();
 
-    // Simulate monitoring a specific patient
-    socket.on('join_patient_room', ({ patientId, user }) => {
-        if (!patientId) return;
+// Start Vitals Telemetry Engine
+if (process.env.NODE_ENV !== 'test') {
+    vitalsEngine.start();
+}
 
-        socket.join(patientId);
-        // Store user info in socket for disconnect handling
-        socket.data.user = user;
-        socket.data.patientId = patientId;
-
-        console.log(`User ${user?.name || socket.id} joined patient room: ${patientId}`);
-    });
-
-    // WebRTC Signaling
-    socket.on("callUser", (data) => {
-        // Broadcast to the specific patient room (excludes sender)
-        // data.userToCall is the patientId (Room ID)
-        socket.to(data.userToCall).emit("callUser", {
-            signal: data.signalData,
-            from: data.from,
-            name: data.name
-        });
-    });
-
-    socket.on("answerCall", (data) => {
-        io.to(data.to).emit("callAccepted", data.signal);
-    });
-
-    socket.on('disconnect', () => {
-        const { user, patientId } = socket.data;
-        console.log('User disconnected:', socket.id);
-
-        if (patientId) {
-            socket.to(patientId).emit("callEnded"); // Or specific user-disconnected event
-            socket.to(patientId).emit("user-disconnected", socket.id);
-        }
-
-        socket.broadcast.emit("callEnded"); // Fallback for now
-    });
-});
-
-// Simulation Engine: Broadcast random vitals for a demo patient
-// Simulation Engine: Generate and persist vitals for active patients
-setInterval(async () => {
-    try {
-        const activePatients = await Patient.find({ isActive: true, status: { $ne: 'Recovering' } }); // Skip recovering for intensity? Or just all active.
-
-        activePatients.forEach(async (patient) => {
-            const vitals = {
-                patientId: patient._id, // Broadcast ID
-                heartRate: 60 + Math.floor(Math.random() * 40), // 60-100
-                spo2: 95 + Math.floor(Math.random() * 5),      // 95-100
-                bp: {
-                    systolic: 110 + Math.floor(Math.random() * 30), // 110-140
-                    diastolic: 70 + Math.floor(Math.random() * 20)  // 70-90
-                },
-                timestamp: new Date()
-            };
-
-            // Broadcast
-            io.to(patient._id.toString()).emit('vitals_update', vitals); // specific room
-            io.emit('vitals_update', vitals); // general broadcast (for dashboard overview)
-
-            // Persist to DB (sampled freq or every time? every 3s is okay for demo)
-            // Flatten BP structure for model
-            await Vital.create({
-                patient: patient._id,
-                heartRate: vitals.heartRate,
-                spo2: vitals.spo2,
-                bpSystolic: vitals.bp.systolic,
-                bpDiastolic: vitals.bp.diastolic,
-                timestamp: vitals.timestamp
-            });
-        });
-    } catch (error) {
-        console.error('Error in vitals simulation:', error.message);
-    }
-}, 3000);
-
-const PORT = process.env.PORT || 5000;
 httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Server running on port ${PORT}`);
+    logger.info(`🚀 Server running on port ${PORT}`);
 });

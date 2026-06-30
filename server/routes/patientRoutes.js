@@ -1,7 +1,7 @@
 import express from 'express';
 import { protect, restrictTo } from '../middleware/authMiddleware.js';
 import { checkPatientAccess } from '../middleware/accessMiddleware.js';
-import { getPatients, createPatient, updatePatient, getPatientById, getMyPatientRecord } from '../controllers/patientController.js';
+import { getPatients, createPatient, updatePatient, getPatientById, getMyPatientRecord, getPatientHistory } from '../controllers/patientController.js';
 import validate, { patientSchema, updatePatientSchema } from '../middleware/validationMiddleware.js';
 
 const router = express.Router();
@@ -16,5 +16,7 @@ router.route('/:id')
     // checkPatientAccess middleware ensures ownership/assignment before controller runs
     .get(protect, checkPatientAccess, getPatientById)
     .put(protect, restrictTo('Doctor', 'Admin'), checkPatientAccess, validate(updatePatientSchema), updatePatient);
+
+router.route('/:id/history').get(protect, checkPatientAccess, getPatientHistory);
 
 export default router;

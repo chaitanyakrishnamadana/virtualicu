@@ -1,36 +1,45 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Activity, FileText, Clock, Plus, User, Video } from 'lucide-react';
 import VitalsMonitor from './VitalsMonitor'; // Reuse for Live Vitals
 import VideoCall from './VideoCall';
+import { getAuthHeaders } from '../utils/authToken';
 import { useAuth } from '../context/AuthContext';
+import MedicalTimeline from './MedicalTimeline';
+import AIInsightsPanel from './AIInsightsPanel';
 
 const PatientDetailsPage = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
     const { user } = useAuth();
-
+ 
     const [patient, setPatient] = useState(null);
     const [records, setRecords] = useState([]);
     const [activeTab, setActiveTab] = useState('overview');
     const [loading, setLoading] = useState(true);
-
+ 
     // Form State for new Record
     const [note, setNote] = useState('');
     const [recordType, setRecordType] = useState('Note');
-
+ 
     useEffect(() => {
         const fetchPatientData = async () => {
             try {
-                const API_URL = `https://${window.location.hostname}:5002`;
-                const patRes = await fetch(`${API_URL}/api/patients/${id}`);
+                const API_URL = import.meta.env.VITE_API_URL || `https://${window.location.hostname}:5002`;
+                const patRes = await fetch(`${API_URL}/api/patients/${id}`, {
+                    headers: getAuthHeaders()
+                });
                 const patData = await patRes.json();
                 setPatient(patData);
-
-                const recRes = await fetch(`${API_URL}/api/records/${id}`);
-                const recData = await recRes.json();
-                setRecords(recData);
+ 
+                // Fetch unified history instead of just records
+                const historyRes = await fetch(`${API_URL}/api/patients/${id}/history`, {
+                    headers: getAuthHeaders()
+                });
+                const historyData = await historyRes.json();
+                setRecords(historyData); // Re-using 'records' state for the timeline
 
                 setLoading(false);
             } catch (error) {
@@ -38,7 +47,13 @@ const PatientDetailsPage = () => {
             }
         };
         fetchPatientData();
-    }, [id]);
+
+        // Handle tab switching from URL
+        const params = new URLSearchParams(location.search);
+        if (params.get('tab') === 'visit') {
+            setActiveTab('visit');
+        }
+    }, [id, location.search]);
 
     const handleAddRecord = async (e) => {
         e.preventDefault();
@@ -46,7 +61,10 @@ const PatientDetailsPage = () => {
             const API_URL = `https://${window.location.hostname}:5002`;
             const res = await fetch(`${API_URL}/api/records`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    ...getAuthHeaders()
+                },
                 body: JSON.stringify({
                     patientId: id,
                     doctorId: user?.name || 'Doctor',
@@ -66,39 +84,46 @@ const PatientDetailsPage = () => {
         }
     };
 
-    if (loading) return <div className="p-12 text-center text-slate-500">Loading patient data...</div>;
-    if (!patient) return <div className="p-12 text-center text-red-500">Patient not found</div>;
+    if (loading) return <div className="p-12 text-center text-medical-cyan font-black uppercase tracking-widest text-[10px] animate-pulse">Loading secure profile data...</div>;
+    if (!patient) return <div className="p-12 text-center text-medical-critical font-black uppercase tracking-widest">Patient record offline</div>;
 
     return (
-        <div className="p-6 md:p-12 max-w-7xl mx-auto space-y-6">
+        <div className="p-6 md:p-12 max-w-7xl mx-auto space-y-6 relative z-10 bg-[#f6f8fb] min-h-screen">
             {/* Header */}
-            <div className="flex items-center gap-4 mb-6">
+            <div className="flex items-center gap-6 mb-12">
                 <button
                     onClick={() => navigate('/patients')}
-                    className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
+                    className="p-4 bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl transition-all shadow-sm group"
                 >
-                    <ArrowLeft size={24} className="text-slate-600" />
+                    <ArrowLeft size={28} className="text-[#2563eb] group-hover:-translate-x-2 transition-transform" />
                 </button>
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-800">{patient.name}</h1>
-                    <p className="text-slate-500 flex items-center gap-2">
-                        <User size={14} /> Bed: {patient.bedNumber} | Status: <span className="font-semibold">{patient.status}</span>
-                    </p>
+                    <h1 className="text-4xl font-bold text-slate-800 tracking-tight leading-none">{patient.name}</h1>
+                    <div className="flex items-center gap-4 mt-3">
+                        <div className="px-3 py-1 bg-white border border-slate-200 rounded-lg flex items-center gap-2 shadow-sm">
+                             <User size={12} className="text-slate-500" />
+                             <span className="text-[10px] font-bold text-slate-600 uppercase tracking-widest">LOC: BED {patient.bedNumber}</span>
+                        </div>
+                        <div className="h-1 w-1 rounded-full bg-slate-300" />
+                        <span className={`${patient.status === 'Critical' ? 'bg-red-50 text-red-600 border-red-200 animate-pulse' : 'bg-emerald-50 text-emerald-600 border-emerald-200'} px-3 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-widest`}>
+                            {patient.status}
+                        </span>
+                    </div>
                 </div>
             </div>
 
             {/* Tabs */}
-            <div className="flex gap-4 border-b border-slate-200">
+            <div className="flex gap-4 border-b border-slate-200 mb-12 pb-6 overflow-x-auto custom-scrollbar">
                 {['overview', 'history', 'notes', 'visit'].map((tab) => (
                     <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
-                        className={`pb-4 px-4 font-medium capitalize transition-colors ${activeTab === tab
-                            ? 'text-teal-600 border-b-2 border-teal-600'
-                            : 'text-slate-400 hover:text-slate-600'
+                        className={`px-8 py-3 font-bold text-xs uppercase tracking-widest rounded-xl transition-all relative overflow-hidden group whitespace-nowrap ${activeTab === tab
+                            ? 'bg-[#2563eb] text-white shadow-md'
+                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 border border-transparent hover:border-slate-200'
                             }`}
                     >
-                        {tab}
+                        <span className="relative z-10">{tab}</span>
                     </button>
                 ))}
             </div>
@@ -110,15 +135,26 @@ const PatientDetailsPage = () => {
                         initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
                         className="space-y-6"
                     >
-                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                            <h3 className="font-semibold text-slate-700 mb-4 flex items-center gap-2">
-                                <Activity className="text-teal-500" /> Real-Time Vitals
-                            </h3>
-                            <VitalsMonitor />
+                         <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm relative overflow-hidden">
+                             <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
+                                 <Activity size={120} className="text-[#2563eb]" />
+                             </div>
+                             <h3 className="text-xl font-bold text-slate-800 tracking-tight mb-6 flex items-center gap-3">
+                                 <Activity className="text-[#2563eb]" /> Live Telemetry <span className="text-[10px] font-bold text-slate-400 tracking-widest uppercase ml-4 border-l border-slate-200 pl-4">Secure Link</span>
+                             </h3>
+                             <div className="p-1 bg-slate-50 rounded-[2rem] border border-slate-100 shadow-inner">
+                                <VitalsMonitor patientId={id} />
+                             </div>
                         </div>
-                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                            <h3 className="font-semibold text-slate-700 mb-2">Diagnosis</h3>
-                            <p className="text-slate-600">{patient.diagnosis}</p>
+
+                        <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm relative overflow-hidden">
+                            <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-4">Primary Diagnosis</h3>
+                            <div className="p-6 bg-slate-50 rounded-xl border border-slate-200 border-l-4 border-l-[#2563eb] relative mb-6">
+                                <p className="text-lg text-slate-800 font-bold leading-relaxed">{patient.diagnosis || 'Pending Triage'}</p>
+                            </div>
+                            
+                            <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-4 border-t border-slate-100 pt-6">AI Risk Analysis</h3>
+                            <AIInsightsPanel patientId={id} />
                         </div>
                     </motion.div>
                 )}
@@ -126,55 +162,54 @@ const PatientDetailsPage = () => {
                 {activeTab === 'history' && (
                     <motion.div
                         initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                        className="space-y-4"
+                        className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm"
                     >
-                        {records.map((rec) => (
-                            <div key={rec._id} className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex gap-4">
-                                <div className={`p-3 rounded-full h-fit ${rec.type === 'Prescription' ? 'bg-purple-100 text-purple-600' : 'bg-blue-100 text-blue-600'}`}>
-                                    <FileText size={20} />
-                                </div>
-                                <div>
-                                    <h4 className="font-semibold text-slate-800">{rec.type}</h4>
-                                    <p className="text-slate-600 text-sm mb-2">{rec.description}</p>
-                                    <div className="text-xs text-slate-400 flex items-center gap-2">
-                                        <User size={12} /> {rec.doctorId}
-                                        <Clock size={12} /> {new Date(rec.date).toLocaleString()}
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
-                        {records.length === 0 && <p className="text-slate-400 text-center py-8">No medical records found.</p>}
+                        <div className="mb-8 p-6 bg-slate-50 border border-slate-100 rounded-xl">
+                            <h3 className="text-xl font-bold text-slate-800 tracking-tight">Clinical Audit Trail</h3>
+                            <p className="text-slate-500 font-bold uppercase tracking-widest text-[10px] mt-1">Chronological history of all events and interactions</p>
+                        </div>
+                        <MedicalTimeline events={records} userName={user?.name} />
                     </motion.div>
                 )}
 
                 {activeTab === 'notes' && (
                     <motion.div
                         initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                        className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100"
+                        className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm max-w-3xl mx-auto"
                     >
-                        <h3 className="font-semibold text-slate-700 mb-4">Add Clinical Note</h3>
-                        <form onSubmit={handleAddRecord} className="space-y-4">
-                            <select
-                                value={recordType}
-                                onChange={(e) => setRecordType(e.target.value)}
-                                className="w-full p-3 border border-slate-200 rounded-lg"
-                            >
-                                <option value="Note">Clinical Note</option>
-                                <option value="Prescription">Prescription</option>
-                                <option value="LabReport">Lab Report</option>
-                            </select>
-                            <textarea
-                                value={note}
-                                onChange={(e) => setNote(e.target.value)}
-                                placeholder="Enter details..."
-                                className="w-full p-3 border border-slate-200 rounded-lg h-32"
-                                required
-                            />
+                        <h3 className="text-xl font-bold text-slate-800 tracking-tight mb-6 flex items-center gap-3">
+                            <FileText size={24} className="text-[#2563eb]" /> Secure Clinical Entry
+                        </h3>
+                        <form onSubmit={handleAddRecord} className="space-y-6">
+                            <div className="p-6 bg-slate-50 rounded-xl border border-slate-200 space-y-6">
+                                <div>
+                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 block">Record Classification</label>
+                                    <select
+                                        value={recordType}
+                                        onChange={(e) => setRecordType(e.target.value)}
+                                        className="w-full p-4 bg-white border border-slate-200 rounded-xl outline-none focus:border-[#2563eb] text-slate-800 font-bold cursor-pointer shadow-sm transition-all"
+                                    >
+                                        <option value="Note">Clinical Note</option>
+                                        <option value="Prescription">Prescription</option>
+                                        <option value="LabReport">Lab Report</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 block">Detailed Observations</label>
+                                    <textarea
+                                        value={note}
+                                        onChange={(e) => setNote(e.target.value)}
+                                        placeholder="Enter secure clinical details here..."
+                                        className="w-full p-4 bg-white border border-slate-200 rounded-xl outline-none focus:border-[#2563eb] text-slate-800 font-medium h-40 resize-none transition-all placeholder:text-slate-400 shadow-sm"
+                                        required
+                                    />
+                                </div>
+                            </div>
                             <button
                                 type="submit"
-                                className="bg-teal-600 text-white px-6 py-2 rounded-lg hover:bg-teal-700 transition flex items-center gap-2"
+                                className="w-full bg-[#2563eb] text-white px-6 py-4 rounded-xl font-bold hover:bg-blue-700 transition-all shadow-md flex items-center justify-center gap-3"
                             >
-                                <Plus size={18} /> Add Record
+                                <Plus size={18} /> Append Secure Record
                             </button>
                         </form>
                     </motion.div>
@@ -183,16 +218,28 @@ const PatientDetailsPage = () => {
                 {activeTab === 'visit' && (
                     <motion.div
                         initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                        className="space-y-6"
+                        className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm"
                     >
-                        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                            <h3 className="font-semibold text-slate-700 mb-4 flex items-center gap-2">
-                                <Video className="text-teal-500" /> Virtual Visit Room
-                            </h3>
-                            <p className="text-slate-500 mb-6">
-                                Join the secure video room to consult with the patient. Ensure your camera and microphone are enabled.
-                            </p>
-                            <VideoCall patientId={id} />
+                         <div className="mb-8 p-6 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-between">
+                            <div>
+                                <h3 className="text-xl font-bold text-slate-800 tracking-tight flex items-center gap-3">
+                                    <Video className="text-[#2563eb]" /> Direct Video Uplink
+                                </h3>
+                                <p className="text-slate-500 font-bold uppercase tracking-widest text-[10px] mt-1">
+                                    Encrypted clinical transmission channel
+                                </p>
+                            </div>
+                            <div className="px-4 py-2 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2 shadow-sm">
+                                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                                <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">Network Secure</span>
+                            </div>
+                         </div>
+                         <div className="p-2 bg-slate-900 rounded-[2rem] border border-slate-200 shadow-xl overflow-hidden aspect-video">
+                            <VideoCall 
+                                patientId={id} 
+                                targetId={user?.role === 'Doctor' ? (patient?.user?._id || patient?.user) : (patient?.primaryDoctor?._id || patient?.primaryDoctor)}
+                                incomingCall={location.state?.incomingCall}
+                            />
                         </div>
                     </motion.div>
                 )}

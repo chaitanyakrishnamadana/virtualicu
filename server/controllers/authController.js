@@ -4,8 +4,8 @@ import Patient from '../models/patientModel.js';
 
 import jwt from 'jsonwebtoken';
 
-const generateToken = (id) => {
-    return jwt.sign({ id }, process.env.JWT_SECRET, {
+const generateToken = (id, role) => {
+    return jwt.sign({ id, role }, process.env.JWT_SECRET, {
         expiresIn: '30d',
     });
 };
@@ -18,20 +18,27 @@ const generateToken = (id) => {
 // @access  Public
 const authUser = async (req, res) => {
     const { email, password } = req.body;
+    console.log(`🔐 Login Attempt: ${email}`);
 
     const user = await User.findOne({ email });
+    console.log(`👤 User found: ${user ? 'Yes' : 'No'}`);
 
-    if (user && (await user.matchPassword(password))) {
-        res.json({
-            _id: user._id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-            token: generateToken(user._id),
-        });
-    } else {
-        res.status(401).json({ message: 'Invalid email or password' });
+    if (user) {
+        const isMatch = await user.matchPassword(password);
+        console.log(`🔑 Password Match: ${isMatch}`);
+        if (isMatch) {
+            res.json({
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+                token: generateToken(user._id, user.role),
+            });
+            return;
+        }
     }
+    
+    res.status(401).json({ message: 'Invalid email or password' });
 };
 
 // @desc    Logout user (stateless, mostly handled by client clearing storage)
@@ -68,7 +75,7 @@ const registerUser = async (req, res) => {
                 name: user.name,
                 email: user.email,
                 role: user.role,
-                token: generateToken(user._id),
+                token: generateToken(user._id, user.role),
             });
         } else {
             res.status(400).json({ message: 'Invalid user data' });
@@ -207,7 +214,7 @@ const updateUserProfile = async (req, res) => {
             role: updatedUser.role,
             profilePicture: updatedUser.profilePicture,
             profilePicture: updatedUser.profilePicture,
-            token: generateToken(updatedUser._id),
+            token: generateToken(updatedUser._id, updatedUser.role),
         });
     } else {
         res.status(404).json({ message: 'User not found' });

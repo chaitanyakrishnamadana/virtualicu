@@ -33,4 +33,7 @@ const restrictTo = (...roles) => {
     };
 };
 
-export { protect, restrictTo };
+const admin = restrictTo('Admin');
+const doctor = restrictTo('Doctor');
+
+export { protect, restrictTo, admin, doctor };

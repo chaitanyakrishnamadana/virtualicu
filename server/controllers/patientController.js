@@ -1,5 +1,6 @@
 import Patient from '../models/patientModel.js';
 import { logAudit } from '../utils/auditService.js';
+import * as activityService from '../services/activityLogService.js';
 
 // @desc    Get all patients
 // @route   GET /api/patients
@@ -99,6 +100,14 @@ const createPatient = async (req, res) => {
             primaryDoctor: primaryDoctor || req.user._id
         });
 
+        // Log Admission Activity
+        await activityService.logActivity({
+            userId: req.user._id,
+            patientId: patient._id,
+            activityType: 'patient_admitted',
+            description: `Patient ${name} admitted to ICU Bed ${bedNumber}. Initial diagnosis: ${diagnosis || 'Not specified'}.`
+        });
+
         // Return credentials so frontend can display them
         res.status(201).json({
             patient,
@@ -152,4 +161,16 @@ const getPatientById = async (req, res) => {
     }
 };
 
-export { getPatients, createPatient, updatePatient, getPatientById, getMyPatientRecord };
+// @desc    Get patient history
+// @route   GET /api/patients/:id/history
+// @access  Private
+const getPatientHistory = async (req, res) => {
+    try {
+        const history = await activityService.getPatientHistory(req.params.id);
+        res.json(history);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+export { getPatients, createPatient, updatePatient, getPatientById, getMyPatientRecord, getPatientHistory };

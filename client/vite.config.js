@@ -18,14 +18,9 @@ export default defineConfig({
   ],
   server: {
     host: true,
-    // https: {
-    //   key: fs.readFileSync('./key.pem'),
-    //   cert: fs.readFileSync('./cert.pem'),
-    // },
-    // ...
-  },
-  define: {
-    'process.env': {},
-    global: 'window',
+    https: {
+      key: fs.readFileSync('./key.pem'),
+      cert: fs.readFileSync('./cert.pem'),
+    },
   },
 })

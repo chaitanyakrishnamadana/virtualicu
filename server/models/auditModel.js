@@ -27,5 +27,5 @@ const auditLogSchema = mongoose.Schema({
     timestamps: true
 });
 
-const AuditLog = mongoose.model('AuditLog', auditLogSchema);
+const AuditLog = mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema);
 export default AuditLog;

@@ -1,75 +1,181 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import AuthPage from './components/AuthPage';
-import HomePage from './components/HomePage';
+import { SocketProvider } from './context/SocketContext';
 import Navbar from './components/Navbar';
-import PatientsPage from './components/PatientsPage';
-import PatientForm from './components/PatientForm';
-import PatientDetailsPage from './components/PatientDetailsPage';
-import SettingsPage from './components/SettingsPage';
+import ToastNotification from './components/ToastNotification';
+
+// Lazy load components
+const AuthPage = lazy(() => import('./components/AuthPage'));
+const HomePage = lazy(() => import('./components/HomePage'));
+const PatientsPage = lazy(() => import('./components/PatientsPage'));
+const PatientForm = lazy(() => import('./components/PatientForm'));
+const PatientDetailsPage = lazy(() => import('./components/PatientDetailsPage'));
+const SettingsPage = lazy(() => import('./components/SettingsPage'));
+const BookAppointmentPage = lazy(() => import('./components/BookAppointmentPage'));
+const AppointmentsPage = lazy(() => import('./components/AppointmentsPage'));
+const MedicalHistoryPage = lazy(() => import('./components/MedicalHistoryPage'));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard'));
+const AlertsPage = lazy(() => import('./components/AlertsPage'));
+const ReportUpload = lazy(() => import('./components/ReportUpload'));
+const MedicalHistory = lazy(() => import('./components/MedicalHistory'));
+import LiveICUCommandCenter from './components/LiveICUCommandCenter';
+import IncomingCallListener from './components/IncomingCallListener';
+
+const LoadingFallback = () => (
+  <div className="h-screen flex items-center justify-center bg-slate-50">
+    <div className="flex flex-col items-center gap-4">
+      <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
+      <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">Loading Clinical Module...</p>
+    </div>
+  </div>
+);
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
-  if (loading) return <div>Loading...</div>; // Or a nice spinner
+  if (loading) return (
+    <div className="h-screen flex items-center justify-center bg-slate-50">
+      <div className="w-12 h-12 border-4 border-teal-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
   if (!user) return <Navigate to="/login" />;
   return (
-    <>
+    <div className="bg-[#f6f8fb] min-h-screen text-slate-800 font-sans">
       <Navbar />
-      {children}
-    </>
+      <main className="pt-4 pb-20 md:pb-8">
+        <Suspense fallback={<LoadingFallback />}>
+          {children}
+        </Suspense>
+      </main>
+    </div>
   );
 };
 
 function App() {
   return (
     <AuthProvider>
-      <Router>
-        <Routes>
-          <Route path="/login" element={<AuthPage />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <HomePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/patients"
-            element={
-              <ProtectedRoute>
-                <PatientsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/patients/new"
-            element={
-              <ProtectedRoute>
-                <PatientForm />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/patients/:id"
-            element={
-              <ProtectedRoute>
-                <PatientDetailsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <ProtectedRoute>
-                <SettingsPage />
-              </ProtectedRoute>
-            }
-          />
-          {/* Add more protected routes here later */}
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-      </Router>
+      <SocketProvider>
+        <Router>
+          <IncomingCallListener />
+          <ToastNotification />
+          <Routes>
+            <Route path="/login" element={<AuthPage />} />
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <HomePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/patients"
+              element={
+                <ProtectedRoute>
+                  <PatientsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/patients/new"
+              element={
+                <ProtectedRoute>
+                  <PatientForm />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/patients/:id"
+              element={
+                <ProtectedRoute>
+                  <PatientDetailsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/appointments"
+              element={
+                <ProtectedRoute>
+                  <AppointmentsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/book-appointment"
+              element={
+                <ProtectedRoute>
+                  <BookAppointmentPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/medical-history"
+              element={
+                <ProtectedRoute>
+                  <MedicalHistory />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/medical-history/:patientId"
+              element={
+                <ProtectedRoute>
+                  <MedicalHistory />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/upload-report"
+              element={
+                <ProtectedRoute>
+                  <ReportUpload />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/schedule"
+              element={
+                <ProtectedRoute>
+                  <AppointmentsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/alerts"
+              element={
+                <ProtectedRoute>
+                  <AlertsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/icu-command"
+              element={
+                <ProtectedRoute>
+                  <LiveICUCommandCenter />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" />} />
+          </Routes>
+        </Router>
+      </SocketProvider>
     </AuthProvider>
   );
 }

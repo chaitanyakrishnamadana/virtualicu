@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'crypto';
 
 const appointmentSchema = mongoose.Schema({
     patient: {
@@ -31,10 +32,29 @@ const appointmentSchema = mongoose.Schema({
     },
     notes: {
         type: String
+    },
+    videoRoomId: {
+        type: String,
+        default: () => randomUUID()
+    },
+    visitStatus: {
+        type: String,
+        enum: ['scheduled', 'in_progress', 'completed'],
+        default: 'scheduled'
+    },
+    startedAt: {
+        type: Date
+    },
+    endedAt: {
+        type: Date
     }
 }, {
     timestamps: true
 });
+
+// Performance index for doctor's appointment queries by date
+appointmentSchema.index({ doctor: 1, date: 1 });
+appointmentSchema.index({ patient: 1, date: 1 });
 
 const Appointment = mongoose.model('Appointment', appointmentSchema);
 export default Appointment;

@@ -10,7 +10,7 @@ router.post('/logout', logoutUser); // New logout route
 
 router.route('/doctors')
     .post(protect, restrictTo('Admin'), createDoctor)
-    .get(getDoctors);
+    .get(protect, getDoctors);
 
 router.post('/patients', protect, restrictTo('Doctor', 'Admin'), createPatientUser);
 router.route('/profile')

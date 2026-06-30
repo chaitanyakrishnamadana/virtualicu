@@ -1,54 +1,77 @@
 import { useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
-import { Heart, Activity, Thermometer, Wind } from 'lucide-react';
+import { useSocket } from '../context/SocketContext';
+import { Heart, Activity, Thermometer, Wind, MonitorDot, Users } from 'lucide-react';
 import { getAuthHeaders } from '../utils/authToken';
+import ECGWaveform from './ECGWaveform';
+import VitalsChart from './charts/VitalsChart';
 
-const SOCKET_URL = `https://${window.location.hostname}:5002`;
-const socket = io(SOCKET_URL); // Ensure this matches backend port
+const VitalCard = ({ icon: Icon, label, value, unit, color, status, chart, fullWidth = false }) => (
+    <div className={`bg-white p-8 border border-slate-100 rounded-[2rem] transition-all group relative overflow-hidden shadow-sm
+        ${fullWidth ? 'md:col-span-2' : ''}
+        ${status === 'critical' ? 'border-red-200 bg-red-50/10 shadow-lg shadow-red-100' : 
+          status === 'warning' ? 'border-amber-200' : 'hover:border-[#2563eb]/30 hover:shadow-md'}`}>
+        
+        <div className="flex items-center justify-between mb-8">
+            <div className="flex items-center gap-5">
+                <div className={`p-4 rounded-2xl ${color.replace('text-', 'bg-').replace('400', '400/10')} ${color} border border-current/20 shadow-inner`}>
+                    <Icon size={28} />
+                </div>
+                <div>
+                    <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest mb-1">{label}</p>
+                    <div className="flex items-baseline gap-2">
+                        <span className="text-4xl font-bold text-slate-800 tabular-nums tracking-tight">{value}</span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">{unit}</span>
+                    </div>
+                </div>
+            </div>
+            {status && (
+                <div className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest animate-pulse shadow-sm
+                    ${status === 'critical' ? 'bg-red-500 text-white border-2 border-red-600' : 'bg-amber-500 text-white border-2 border-amber-600'}`}>
+                    {status}
+                </div>
+            )}
+        </div>
 
-const VitalCard = ({ icon: Icon, label, value, unit, color, status }) => (
-    <div className={`bg-white p-4 rounded-xl shadow-sm border ${status === 'warning' ? 'border-amber-200 bg-amber-50/30' : status === 'critical' ? 'border-red-200 bg-red-50/30' : 'border-slate-100'} flex items-center justify-between transition-colors`}>
-        <div>
-            <div className="flex items-center gap-2">
-                <p className="text-slate-500 text-sm font-medium">{label}</p>
-                {status && (
-                    <span className={`w-1.5 h-1.5 rounded-full animate-pulse ${status === 'critical' ? 'bg-red-500' : 'bg-amber-500'}`} />
-                )}
-            </div>
-            <div className="flex items-baseline gap-1">
-                <span className={`text-2xl font-bold ${color || 'text-slate-800'}`}>{value}</span>
-                <span className="text-xs text-slate-400">{unit}</span>
-            </div>
+        {/* Chart Area */}
+        <div className="rounded-2xl overflow-hidden bg-slate-50 border border-slate-100">
+            {chart}
         </div>
-        <div className={`p-3 rounded-full ${color ? color.replace('text-', 'bg-').replace('500', '50').replace('600', '50') : 'bg-slate-50'}`}>
-            <Icon size={24} className={color} />
-        </div>
+        
+        <div className="absolute bottom-4 right-4 text-[8px] font-bold text-slate-200 uppercase tracking-widest pointer-events-none">Live Telemetry</div>
     </div>
 );
 
-const VitalsMonitor = () => {
+const VitalsMonitor = ({ patientId }) => {
+    const socket = useSocket();
     const [vitals, setVitals] = useState(null);
     const [patients, setPatients] = useState([]);
-    const [selectedPatientId, setSelectedPatientId] = useState('');
-    const [loading, setLoading] = useState(true);
+    const [selectedPatientId, setSelectedPatientId] = useState(patientId || '');
+    const [loading, setLoading] = useState(!patientId);
+    
+    // History buffers for charts
+    const [history, setHistory] = useState({
+        heartRate: [],
+        spo2: [],
+        bp: []
+    });
+
+    const API_URL = import.meta.env.VITE_API_URL || `https://${window.location.hostname}:5002`;
 
     useEffect(() => {
-        fetchPatients();
-    }, []);
+        if (!patientId) {
+            fetchPatients();
+        }
+    }, [patientId]);
 
     const fetchPatients = async () => {
         try {
-            const API_URL = `https://${window.location.hostname}:5002`;
-            // Fetch patients for this doctor
             const res = await fetch(`${API_URL}/api/patients`, {
                 headers: getAuthHeaders()
             });
-            if (res.ok) {
-                const data = await res.json();
-                setPatients(data);
-                if (data.length > 0) {
-                    setSelectedPatientId(data[0]._id); // Select first by default
-                }
+            const data = await res.json();
+            setPatients(Array.isArray(data) ? data : []);
+            if (Array.isArray(data) && data.length > 0 && !selectedPatientId) {
+                setSelectedPatientId(data[0]._id);
             }
             setLoading(false);
         } catch (err) {
@@ -58,88 +81,131 @@ const VitalsMonitor = () => {
     };
 
     useEffect(() => {
-        if (!selectedPatientId) {
-            setVitals(null);
-            return;
-        }
+        if (!socket || !selectedPatientId) return;
 
-        // Simulate random vitals generator
-        const generateVitals = () => {
-            setVitals({
-                heartRate: Math.floor(Math.random() * (100 - 60) + 60),
-                bp: {
-                    systolic: Math.floor(Math.random() * (130 - 110) + 110),
-                    diastolic: Math.floor(Math.random() * (85 - 70) + 70)
-                },
-                spo2: Math.floor(Math.random() * (100 - 95) + 95),
-                temperature: (Math.random() * (99 - 97) + 97).toFixed(1)
-            });
+        socket.emit('join_patient_room', { patientId: selectedPatientId, user: { name: 'Doctor Monitor' } });
+
+        const handleVitalsUpdate = (data) => {
+            if (data.patientId === selectedPatientId) {
+                setVitals(data);
+                
+                setHistory(prev => {
+                    const timestamp = new Date().toISOString();
+                    return {
+                        heartRate: [...prev.heartRate, { timestamp, heartRate: data.heartRate }].slice(-30),
+                        spo2: [...prev.spo2, { timestamp, spo2: data.spo2 }].slice(-30),
+                        bp: [...prev.bp, { 
+                            timestamp, 
+                            systolic: data.systolic, 
+                            diastolic: data.diastolic 
+                        }].slice(-30)
+                    };
+                });
+            }
         };
 
-        generateVitals(); // Initial call
-        const interval = setInterval(generateVitals, 2000); // Update every 2s
+        socket.on('vitals_update', handleVitalsUpdate);
 
-        return () => clearInterval(interval);
-    }, [selectedPatientId]);
+        return () => {
+            socket.off('vitals_update', handleVitalsUpdate);
+        };
+    }, [socket, selectedPatientId]);
 
-    if (loading) return <div className="p-4 text-center text-slate-400">Loading patients...</div>;
+    if (loading) return (
+        <div className="h-64 flex flex-col items-center justify-center gap-4 text-[#2563eb]">
+            <MonitorDot size={40} className="animate-pulse" />
+            <p className="font-bold text-[10px] uppercase tracking-widest text-slate-400">Syncing patient telemetry...</p>
+        </div>
+    );
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-8">
+            {/* Patient Selector (Dark Theme) */}
             {/* Patient Selector */}
-            <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                <label className="text-sm font-semibold text-slate-600">Monitor Patient:</label>
-                <select
-                    value={selectedPatientId}
-                    onChange={(e) => setSelectedPatientId(e.target.value)}
-                    className="flex-1 bg-white border border-slate-200 text-slate-700 text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block p-2 outline-none"
-                >
-                    {patients.length === 0 ? <option>No patients assigned</option> : null}
-                    {patients.map(p => (
-                        <option key={p._id} value={p._id}>{p.name} (Bed: {p.bedNumber})</option>
-                    ))}
-                </select>
-            </div>
+            {!patientId && (
+                <div className="flex items-center gap-6 bg-white p-6 border border-slate-100 rounded-2xl shadow-sm relative overflow-hidden group">
+                    <div className="absolute top-0 left-0 w-1 h-full bg-[#2563eb]" />
+                    <div className="bg-blue-50 w-14 h-14 rounded-2xl flex items-center justify-center text-[#2563eb] border border-blue-100 group-hover:scale-110 transition-transform">
+                        <Users size={28} />
+                    </div>
+                    <div className="flex-1">
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Clinical Segment</p>
+                        <select
+                            value={selectedPatientId}
+                            onChange={(e) => {
+                                setSelectedPatientId(e.target.value);
+                                setHistory({ heartRate: [], spo2: [], bp: [] });
+                                setVitals(null);
+                            }}
+                            className="w-full bg-transparent font-bold text-slate-800 text-xl outline-none cursor-pointer appearance-none uppercase tracking-tight"
+                        >
+                            {patients.length === 0 ? <option className="bg-white">No active patients</option> : null}
+                            {patients.map(p => (
+                                <option key={p._id} value={p._id} className="bg-white text-slate-800 font-bold border-none py-4">
+                                    {p.name} — BED {p.bedNumber}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="text-[#2563eb]/20 animate-pulse">
+                        <Activity size={20} />
+                    </div>
+                </div>
+            )}
 
             {/* Vitals Grid */}
             {!vitals ? (
-                <div className="text-center py-8 text-slate-400 border border-dashed border-slate-200 rounded-xl">
-                    Select a patient to view live vitals
+                <div className="h-[500px] flex flex-col items-center justify-center bg-white border border-slate-100 border-dashed rounded-[2rem] relative group overflow-hidden shadow-sm">
+                    <div className="relative mb-8 group-hover:scale-110 transition-transform duration-1000">
+                        <MonitorDot size={80} className="text-slate-100" />
+                        <div className="absolute inset-0 bg-blue-50 blur-3xl rounded-full opacity-50 animate-pulse" />
+                    </div>
+                    <p className="font-bold text-[10px] uppercase tracking-widest text-slate-300 animate-pulse">Awaiting Clinical Data Stream...</p>
+                    <div className="absolute bottom-8 text-[8px] font-bold text-slate-100 uppercase tracking-widest">Protocol Sync Nominal</div>
                 </div>
             ) : (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 animate-in fade-in slide-in-from-bottom-4 duration-700 relative">
+                    
+                    {/* Simulated Data Fallback Indicator */}
+                    <div className="absolute -top-10 right-4 flex items-center gap-2 bg-slate-800/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700/50 shadow-sm z-10">
+                        <div className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping" />
+                        <span className="text-[10px] font-bold text-blue-300 uppercase tracking-widest">Simulated Data Mode</span>
+                    </div>
+
+                    {/* ECG Lead II - Full Width High Priority */}
+                    <div className="md:col-span-2">
+                        <ECGWaveform heartRate={vitals.heartRate} color="#2563eb" />
+                    </div>
+
                     <VitalCard
-                        icon={Heart}
-                        label="Heart Rate"
-                        value={vitals.heartRate}
-                        unit="bpm"
-                        color="text-red-500"
-                        status={vitals.heartRate > 100 || vitals.heartRate < 60 ? 'critical' : vitals.heartRate > 90 ? 'warning' : 'normal'}
+                        icon={Wind}
+                        label="Oxygen Saturation"
+                        value={vitals.spo2}
+                        unit="%"
+                        color="text-blue-500"
+                        status={vitals.spo2 < 92 ? 'critical' : vitals.spo2 < 95 ? 'warning' : null}
+                        chart={<VitalsChart data={history.spo2} type="spo2" />}
                     />
                     <VitalCard
                         icon={Activity}
                         label="Blood Pressure"
-                        value={`${vitals.bp.systolic}/${vitals.bp.diastolic}`}
+                        value={`${vitals.systolic}/${vitals.diastolic}`}
                         unit="mmHg"
-                        color="text-blue-500"
-                        status={vitals.bp.systolic > 140 ? 'critical' : vitals.bp.systolic > 120 ? 'warning' : 'normal'}
+                        color="text-violet-500"
+                        status={vitals.systolic > 150 ? 'critical' : vitals.systolic > 135 ? 'warning' : null}
+                        chart={<VitalsChart data={history.bp} type="bp" />}
                     />
-                    <VitalCard
-                        icon={Wind}
-                        label="SpO2"
-                        value={vitals.spo2}
-                        unit="%"
-                        color="text-teal-500"
-                        status={vitals.spo2 < 95 ? 'critical' : vitals.spo2 < 98 ? 'warning' : 'normal'}
-                    />
-                    <VitalCard
-                        icon={Thermometer}
-                        label="Temperature"
-                        value={vitals.temperature}
-                        unit="°F"
-                        color="text-orange-500"
-                        status={vitals.temperature > 100.4 ? 'critical' : vitals.temperature > 99 ? 'warning' : 'normal'}
-                    />
+                    <div className="md:col-span-2 grid grid-cols-1">
+                        <VitalCard
+                            icon={Thermometer}
+                            label="Core Temperature"
+                            value={vitals.temperature}
+                            unit="°F"
+                            color="text-orange-400"
+                            status={vitals.temperature > 101 ? 'critical' : vitals.temperature > 99.5 ? 'warning' : null}
+                            chart={<div className="h-[100px] flex items-center justify-center text-[10px] font-black text-slate-700 uppercase tracking-[0.3em]">Stable Telemetry</div>}
+                        />
+                    </div>
                 </div>
             )}
         </div>

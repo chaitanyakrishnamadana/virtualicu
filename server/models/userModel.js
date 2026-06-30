@@ -24,9 +24,36 @@ const userSchema = mongoose.Schema({
         type: String,
         default: null
     },
+    assignedPatients: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Patient'
+    }],
     profilePicture: {
         type: String,
         default: ''
+    },
+    specialization: {
+        type: String,
+        default: ''
+    },
+    isActive: {
+        type: Boolean,
+        default: true
+    },
+    availabilityStatus: {
+        type: String,
+        enum: ['Available', 'In Consultation', 'Off Duty', 'Emergency'],
+        default: 'Available'
+    },
+    alertPreferences: {
+        heartRate: { type: Boolean, default: true },
+        spo2: { type: Boolean, default: true },
+        bloodPressure: { type: Boolean, default: true },
+        temperature: { type: Boolean, default: true }
+    },
+    vitalAlertsEnabled: {
+        type: Boolean,
+        default: true
     }
 }, {
     timestamps: true,

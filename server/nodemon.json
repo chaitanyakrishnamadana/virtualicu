@@ -1,0 +1,12 @@
+{
+  "watch": ["."],
+  "ext": "js,mjs,json",
+  "ignore": [
+    "logs/*",
+    "uploads/*",
+    "node_modules",
+    "*.log",
+    ".git"
+  ],
+  "delay": "1500"
+}

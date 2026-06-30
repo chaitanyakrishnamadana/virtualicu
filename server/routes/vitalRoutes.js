@@ -1,7 +1,7 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware.js';
 import { checkPatientAccess } from '../middleware/accessMiddleware.js'; // We can reuse this logic but might need slight adaptation if param name differs
-import { getVitalHistory, logVital } from '../controllers/vitalController.js';
+import { getVitalHistory, logVital, getHealthHistory } from '../controllers/vitalController.js';
 
 const router = express.Router();
 
@@ -11,6 +11,9 @@ const router = express.Router();
 
 router.route('/:id') // :id is patientId
     .get(protect, checkPatientAccess, getVitalHistory);
+
+router.route('/history/:id')
+    .get(protect, getHealthHistory);
 
 router.route('/')
     .post(protect, logVital); // Assuming internal or doctor posts this

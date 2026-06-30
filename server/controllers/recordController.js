@@ -1,4 +1,5 @@
 import Record from '../models/recordModel.js';
+import * as activityService from '../services/activityLogService.js';
 
 // @desc    Get records for a patient
 // @route   GET /api/records/:patientId
@@ -25,6 +26,15 @@ const addRecord = async (req, res) => {
             type,
             description,
             vitalsSnapshot
+        });
+
+        // Log Clinical Note/Record Activity
+        await activityService.logActivity({
+            userId: req.user._id,
+            patientId,
+            activityType: 'note_added',
+            description: `${type}: ${description}`,
+            metadata: { doctor: doctorId }
         });
         res.status(201).json(record);
     } catch (error) {

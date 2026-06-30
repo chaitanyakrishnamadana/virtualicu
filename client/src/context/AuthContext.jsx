@@ -6,13 +6,28 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    const API_URL = `https://${window.location.hostname}:5002`;
+    const API_URL = import.meta.env.VITE_API_URL || `https://${window.location.hostname}:5002`;
 
     useEffect(() => {
-        // Check local storage for persistent login
         const storedUser = localStorage.getItem('virtual_icu_user');
         if (storedUser) {
-            setUser(JSON.parse(storedUser));
+            const parsed = JSON.parse(storedUser);
+            setUser(parsed);
+            
+            // Sync with backend to get latest name/role/avatar
+            fetch(`${API_URL}/api/auth/profile`, {
+                headers: { 'Authorization': `Bearer ${parsed.token}` }
+            })
+            .then(res => {
+                if(res.ok) return res.json();
+                throw new Error("Failed to fetch fresh user data");
+            })
+            .then(data => {
+                const latestUser = { ...parsed, ...data };
+                setUser(latestUser);
+                localStorage.setItem('virtual_icu_user', JSON.stringify(latestUser));
+            })
+            .catch(err => console.error("Error refreshing profile:", err));
         }
         setLoading(false);
     }, []);
