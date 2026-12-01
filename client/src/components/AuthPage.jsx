@@ -71,7 +71,7 @@ const AuthPage = () => {
                             </div>
                         </div>
                         <h1 className="text-3xl font-bold text-slate-800 tracking-tight mb-2">
-                            Virtual <span className="text-[#2563eb]">ICU</span> Portal
+                            Virtual <span className="text-[#2563eb]">ICU</span> PORTAL
                         </h1>
                         <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">{isLogin ? "System Authorization Required" : "Provision New Identity"}</p>
                     </div>
